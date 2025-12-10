@@ -1,0 +1,236 @@
+-- Delta & Krnl Compatibele Versie - LocalScript (voer direct in de exploit uit)
+if not syn then syn = getgenv().syn or {} end -- Compatibiliteit met Krnl/Delta
+if not game:IsLoaded() then game.Loaded:Wait() end
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local playerGui = player.PlayerGui
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoidRootPart = character:WaitForChild("HumanoidRootPart")
+
+-- Exploit Helper Functies (voor remote simulatie)
+local function getPickupRemote()
+    -- Zoekt automatisch naar het remote-event voor oppakken van items (algemeen in games)
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes") or ReplicatedStorage:FindFirstChild("RemoteEvents")
+    if remotes then
+        for _, v in ipairs(remotes:GetChildren()) do
+            if v:IsA("RemoteEvent") and (v.Name:lower():find("pickup") or v.Name:lower():find("collect")) then
+                return v
+            end
+        end
+    end
+    return nil
+end
+
+local pickupRemote = getPickupRemote()
+
+-- Gloabele State (voor exploit-omgeving)
+getgenv().DupeHub = {
+    IsActive = false,
+    PlacedItem = nil,
+    Cooldown = false
+}
+
+-- Creer GUI (geoptimaliseerd voor exploits)
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "DupeHub_Exploit"
+screenGui.Parent = playerGui
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.IgnoreGuiInset = true -- Beter voor mobiele/schermpositie
+
+-- Beweegbare Toggle Button
+local toggleButton = Instance.new("TextButton")
+toggleButton.Name = "ToggleBtn"
+toggleButton.Text = "Dupe Hub"
+toggleButton.Size = UDim2.new(0, 130, 0, 45)
+toggleButton.Position = UDim2.new(0.03, 0, 0.03, 0)
+toggleButton.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+toggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+toggleButton.Font = Enum.Font.RobotoBold
+toggleButton.TextScaled = true
+toggleButton.BorderSizePixel = 2
+toggleButton.BorderColor3 = Color3.fromRGB(80, 80, 80)
+toggleButton.Parent = screenGui
+toggleButton.ZIndex = 100
+
+-- Beweegbare Kubische Hub
+local hub = Instance.new("Frame")
+hub.Name = "DupeHub_Main"
+hub.Size = UDim2.new(0, 260, 0, 260)
+hub.Position = UDim2.new(0.5, -130, 0.5, -130)
+hub.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+hub.BorderSizePixel = 3
+hub.BorderColor3 = Color3.fromRGB(60, 180, 60)
+hub.Visible = false
+hub.Parent = screenGui
+hub.ZIndex = 99
+
+-- Hub Titel
+local hubTitle = Instance.new("TextLabel")
+hubTitle.Text = "DUPE HUB - BRAINROTS"
+hubTitle.Size = UDim2.new(1, 0, 0, 50)
+hubTitle.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+hubTitle.TextColor3 = Color3.fromRGB(60, 180, 60)
+hubTitle.Font = Enum.Font.RobotoBlack
+hubTitle.TextScaled = true
+hubTitle.Parent = hub
+
+-- Optie Knop
+local dupeBtn = Instance.new("TextButton")
+dupeBtn.Name = "DupeBrainrotsBtn"
+dupeBtn.Text = "ACTIVAR DUPE BRAINROTS"
+dupeBtn.Size = UDim2.new(0.85, 0, 0, 60)
+dupeBtn.Position = UDim2.new(0.075, 0, 0.22, 0)
+dupeBtn.BackgroundColor3 = Color3.fromRGB(30, 120, 30)
+dupeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+dupeBtn.Font = Enum.Font.RobotoBold
+dupeBtn.TextScaled = true
+dupeBtn.BorderSizePixel = 2
+dupeBtn.BorderColor3 = Color3.fromRGB(60, 180, 60)
+dupeBtn.Parent = hub
+dupeBtn.AutoButtonColor = false
+
+-- Tijdweergave
+local timerLabel = Instance.new("TextLabel")
+timerLabel.Text = ""
+timerLabel.Size = UDim2.new(0.85, 0, 0, 40)
+timerLabel.Position = UDim2.new(0.075, 0, 0.45, 0)
+timerLabel.BackgroundTransparency = 1
+timerLabel.TextColor3 = Color3.fromRGB(255, 165, 0)
+timerLabel.Font = Enum.Font.RobotoBold
+timerLabel.TextScaled = true
+timerLabel.Parent = hub
+timerLabel.Visible = false
+
+-- Item Plaatsingsgebied (Workspace)
+local placementArea = Instance.new("Part")
+placementArea.Name = "DupePlacementArea"
+placementArea.Size = Vector3.new(2.2, 0.6, 2.2)
+placementArea.Transparency = 0.4
+placementArea.Color3 = Color3.fromRGB(0, 170, 170)
+placementArea.Anchored = true
+placementArea.CanCollide = false
+placementArea.CanTouch = true
+placementArea.CanQuery = true
+placementArea.Parent = Workspace
+placementArea.Visible = false
+
+-- Beweegfunctie voor GUI-elementen (geoptimaliseerd voor exploits)
+local function makeDraggable(ui)
+    local dragging = false
+    local startPos = Vector2.new()
+    local uiPos = UDim2.new()
+
+    ui.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            startPos = input.Position
+            uiPos = ui.Position
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - startPos
+            ui.Position = UDim2.new(
+                uiPos.X.Scale, uiPos.X.Offset + delta.X,
+                uiPos.Y.Scale, uiPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+end
+
+makeDraggable(toggleButton)
+makeDraggable(hub)
+
+-- Toggle Hub Zichtbaarheid
+toggleButton.MouseButton1Click:Connect(function()
+    hub.Visible = not hub.Visible
+end)
+
+-- Tijdweergave Update
+RunService.RenderStepped:Connect(function()
+    local state = getgenv().DupeHub
+    if state.IsActive then
+        local remaining = math.max(0, state.TimerEnd - os.time())
+        timerLabel.Text = string.format("TIJD OVER: %d SEC", remaining)
+        if remaining <= 0 then
+            state.IsActive = false
+            timerLabel.Visible = false
+            placementArea.Visible = false
+            state.PlacedItem = nil
+        end
+    end)
+end)
+
+-- Dupe Logica (met exploit-optimalisatie)
+dupeBtn.MouseButton1Click:Connect(function()
+    local state = getgenv().DupeHub
+    if state.Cooldown or state.IsActive then return end
+
+    -- Activeer Tijd
+    state.IsActive = true
+    state.TimerEnd = os.time() + 5
+    timerLabel.Visible = true
+    state.Cooldown = true
+
+    -- Plaats Gebied Voor Speler
+    if humanoidRootPart then
+        placementArea.Position = humanoidRootPart.Position + humanoidRootPart.CFrame.LookVector * 3.5
+        placementArea.Visible = true
+    end
+
+    -- Cooldown Na 6 Sec
+    task.delay(6, function()
+        state.Cooldown = false
+    end)
+end)
+
+-- Detecteer Item In Gebied & Dupliceer
+placementArea.Touched:Connect(function(hit)
+    local state = getgenv().DupeHub
+    if not state.IsActive or state.PlacedItem then return end
+
+    -- Controleer Of Item Van Speler Is
+    local item = hit.Parent
+    local ownerTag = item:FindFirstChild("Owner") or item:FindFirstChild("PlayerOwner")
+    if ownerTag and ownerTag.Value == player.Name then
+        state.PlacedItem = item
+
+        -- Simuleer Server-Side Duplicatie (via Remote Spoofing)
+        local function spoofPickup()
+            while state.IsActive and state.PlacedItem do
+                task.wait(0.05)
+                -- Houd Origineel In Gebied, Geef Duplicaat Aan Speler
+                if item.Parent ~= placementArea then
+                    local dupe = item:Clone()
+                    dupe.Parent = player.Backpack or character -- Geef Aan Speler
+
+                    -- Spoof Remote Om Server Te Laten Geloven Origineel Is Nog Steeds Er
+                    if pickupRemote then
+                        syn.queue_on_teleport(pickupRemote:FireServer(item, placementArea.Position))
+                        pickupRemote:FireServer(item, placementArea.Position)
+                    end
+
+                    -- Plaats Origineel Terug In Gebied
+                    item.Parent = placementArea
+                end
+            end
+        end
+        task.spawn(spoofPickup)
+    end
+end)
+
+-- Laadbericht
+print("[DUPE HUB] Geladen & Compatibel Met Delta/Krnl - Gebruik Alleen In Jouw Eigen Wereld!")
